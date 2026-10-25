@@ -10,12 +10,13 @@ Depuración desde terminal sin DAP externo ni IDE, construida siempre
 sobre el motor del sistema (nunca uno propio): hoy lldb/gdb TTY,
 mañana `lldb-dap` como motor de una TUI de debug propia.
 
-**Rumbo definitivo** (desarrollo de largo recorrido, cada fase vale por
-sí sola):
+**Rumbo definitivo** (desarrollo de largo recorrido, babysteps: cada
+fase se pisa antes de nombrar la siguiente; ninguna está hecha hasta
+que pasa en un monorepo real):
 
 1. Lanzar el target bajo el motor (`baztet debug <target> [-- <args>]`:
    build con `-c dbg`, binario localizado vía BEP, TTY al debugger del
-   sistema) — hecho.
+   sistema) — primer paso dado, sin validar contra un workspace real.
 2. `lldb-dap` debajo, TUI mínima encima: lista de breakpoints visible
    en pantalla, `continue`/`halt`.
 3. Fuente única de breakpoints: `.bazel/baztet-breakpoints.json`,
@@ -26,7 +27,8 @@ sí sola):
 4. Paneles ricos: variables por frame, call stack navegable, colores.
 
 **Done fase 1:** depurar un `cc_binary` real con breakpoints sin abrir
-IntelliJ. **Done fase 3:** los breakpoints sobreviven a otro equipo.
+IntelliJ, en el monorepo propio. **Done fase 3:** los breakpoints
+sobreviven a otro equipo.
 
 Fuera de scope M3: JVM attach (Java/Scala) — tema aparte, el plugin
 del IDE usa attach, no wrapper.
