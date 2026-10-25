@@ -6,17 +6,30 @@ solo se ejecutan con evidencia, no por antojo.
 
 ## M3 — `baztet debug` · objetivo: quitar el IDE
 
-Depuración desde terminal sin DAP ni cliente externo: el target se lanza
-bajo un debugger real.
+Depuración desde terminal sin DAP externo ni IDE, construida siempre
+sobre el motor del sistema (nunca uno propio): hoy lldb/gdb TTY,
+mañana `lldb-dap` como motor de una TUI de debug propia.
 
-1. `baztet debug <target> [-- <args>]`: construye con `-c dbg`, localiza
-   el binario en runfiles vía BEP y lanza el debugger TTY del sistema
-   (`lldb` en macOS, `gdb` en Linux; `--lldb`/`--gdb` para forzar).
-2. Banderas de build heredadas del project view, igual que `build`/`run`.
-3. Fuera de scope M3: JVM attach (Java/Scala) — tema aparte, el plugin
-   del IDE usa attach, no wrapper.
+**Rumbo definitivo** (desarrollo de largo recorrido, cada fase vale por
+sí sola):
 
-**Done:** depurar un `cc_binary` real con breakpoints sin abrir IntelliJ.
+1. Lanzar el target bajo el motor (`baztet debug <target> [-- <args>]`:
+   build con `-c dbg`, binario localizado vía BEP, TTY al debugger del
+   sistema) — hecho.
+2. `lldb-dap` debajo, TUI mínima encima: lista de breakpoints visible
+   en pantalla, `continue`/`halt`.
+3. Fuente única de breakpoints: `.bazel/baztet-breakpoints.json`,
+   versionable y compartible. El storage de editores (VSCode, JetBrains)
+   no es portable: queda como origen de import, nunca como fuente de
+   verdad. El IDE sigue siendo donde se navega código; baztet centraliza
+   la gestión.
+4. Paneles ricos: variables por frame, call stack navegable, colores.
+
+**Done fase 1:** depurar un `cc_binary` real con breakpoints sin abrir
+IntelliJ. **Done fase 3:** los breakpoints sobreviven a otro equipo.
+
+Fuera de scope M3: JVM attach (Java/Scala) — tema aparte, el plugin
+del IDE usa attach, no wrapper.
 
 ## M4 — Afinamiento por dogfooding · fricción sobre especulación
 
