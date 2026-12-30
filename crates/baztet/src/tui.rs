@@ -173,11 +173,12 @@ fn restore() {
     let _ = crossterm::terminal::disable_raw_mode();
 }
 
-/// The verdict's color: dim pass (the title counts them; rows don't shout),
-/// bold red fail, yellow flaky, gray unknown.
+/// The verdict's color: green pass, bold red fail, yellow flaky, gray
+/// unknown. Colors stay per-verdict — a fully-green run communicates
+/// "all passed" at a glance, and dimming it to gray reads as no data.
 pub fn verdict_style(status: &str) -> Style {
     match status {
-        "PASSED" | "BUILT" => Style::new().fg(Color::DarkGray),
+        "PASSED" | "BUILT" => Style::new().fg(Color::Green),
         // every real failure verdict: a failed-to-build run must not read
         // as an inert unknown row
         "FAILED"
@@ -659,8 +660,8 @@ mod perf_tests {
 
     #[test]
     fn verdict_styles_map() {
-        assert_eq!(verdict_style("PASSED").fg, Some(Color::DarkGray));
-        assert_eq!(verdict_style("BUILT").fg, Some(Color::DarkGray));
+        assert_eq!(verdict_style("PASSED").fg, Some(Color::Green));
+        assert_eq!(verdict_style("BUILT").fg, Some(Color::Green));
         assert_eq!(verdict_style("FAILED").fg, Some(Color::Red));
         assert_eq!(
             verdict_style("FAILED").add_modifier,

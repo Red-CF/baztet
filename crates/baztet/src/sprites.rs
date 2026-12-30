@@ -152,13 +152,16 @@ impl WalkingCat {
             .unwrap_or(&EMPTY)
     }
 
-    /// Advance one frame and one column; at the edges, stand still a few
-    /// ticks (frame 0, the neutral pose), then turn and walk back.
+    /// Advance one frame and one column; at the edges, stand a few ticks
+    /// shifting weight between two standing poses (the idle reads as a
+    /// real stop, not a frozen mid-stride frame), then turn and walk back.
     pub fn tick(&mut self) {
         let (w, _) = self.size.dims();
         if self.pause > 0 {
             self.pause -= 1;
-            self.frame = 0;
+            // alternate the neutral pose with the mid-walk frame: the idle
+            // keeps motion in the sprite while the column holds still
+            self.frame = if self.pause.is_multiple_of(2) { 0 } else { 4 };
             return;
         }
         self.frame = (self.frame + 1) % 8;
@@ -239,11 +242,16 @@ mod tests {
         assert!(walker.pause > 0, "no pause reached after 200 ticks");
         let pos_at_pause = walker.pos;
         let pauses_left = walker.pause;
+        let mut frames_during = Vec::new();
         for _ in 0..pauses_left {
             walker.tick();
+            frames_during.push(walker.frame);
         }
         assert_eq!(walker.pos, pos_at_pause, "position moved while pausing");
-        assert_eq!(walker.frame, 0, "pause must hold the neutral pose");
+        assert!(
+            frames_during.contains(&0) && frames_during.contains(&4),
+            "pause should alternate standing poses, got {frames_during:?}"
+        );
         // once the pause drains the walk resumes and keeps going
         walker.tick();
         assert_eq!(walker.pause, 0);
