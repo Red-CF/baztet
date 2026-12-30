@@ -62,6 +62,8 @@ impl TuiTerminal {
         let mut offset = 0usize;
         let (tw, th) = crossterm::terminal::size().unwrap_or((80, 24));
         let mut walker = WalkingCat::new(tw, th);
+        // dt base for the walk: movement follows wall-clock, not tick count
+        let mut last_anim = Instant::now();
         // the loop breaks through several paths; if it bails out early the
         // waiter still owns the live Child — aborting drops the Child and
         // kill_on_drop terminates bazel
@@ -133,8 +135,9 @@ impl TuiTerminal {
                 }
             }
             if let Some(g) = walker.as_mut() {
-                g.tick();
+                g.tick(last_anim.elapsed());
             }
+            last_anim = Instant::now();
             // the sidecar holds the analysis batch and grows with every
             // finished test: the live verdict source (the console row below
             // only carries bazel's progress line)
@@ -525,7 +528,7 @@ mod tests {
         // the sprite follows pos: the walking cat actually crosses the strip
         let mut walker = WalkingCat::new(80, 20).unwrap();
         for _ in 0..25 {
-            walker.tick();
+            walker.tick(Duration::from_millis(120));
         }
         let backend = TestBackend::new(80, 20);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -617,6 +620,7 @@ mod tests {
 mod perf_tests {
     use super::*;
     use ratatui::backend::TestBackend;
+    use std::time::Duration;
 
     #[test]
     fn parse_status_finds_the_fraction_and_the_building_target() {

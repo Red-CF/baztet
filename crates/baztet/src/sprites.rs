@@ -8,6 +8,8 @@ use std::sync::OnceLock;
 /// fixed-width body lines. The art is sacred: parse, never reformat.
 pub const SHEET: &str = include_str!("sprites/gato_silueta.txt");
 
+use std::time::Duration;
+
 /// Sprite sizes, wide to narrow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpriteSize {
@@ -122,10 +124,20 @@ pub struct WalkingCat {
     pub terminal_height: u16,
     /// ticks left standing at an edge before turning
     pub pause: u8,
+    /// elapsed-time carries (dt-based pacing, doc §11: movement follows
+    /// time, not tick count, so a slow loop never freezes or teleports)
+    frame_acc: u32,
+    move_acc: u32,
 }
 
 /// How long the cat stops to look around at each wall
 const EDGE_PAUSE: u8 = 5;
+/// Pacing: one column per 85 ms (~11.7 cols/s), one sprite frame per 120 ms
+const STEP_MS: u32 = 85;
+const FRAME_MS: u32 = 120;
+/// After a long stall the cat may jump ahead at most 3 columns per tick;
+/// the remaining debt is dropped, not replayed
+const MAX_JUMPS_PER_TICK: u32 = 3;
 
 impl WalkingCat {
     /// Pick the largest sprite that fits: the sheet's smallest is the
@@ -143,6 +155,8 @@ impl WalkingCat {
             terminal_width,
             terminal_height,
             pause: 0,
+            frame_acc: 0,
+            move_acc: 0,
         })
     }
 
@@ -152,10 +166,13 @@ impl WalkingCat {
             .unwrap_or(&EMPTY)
     }
 
-    /// Advance one frame and one column; at the edges, stand a few ticks
-    /// shifting weight between two standing poses (the idle reads as a
-    /// real stop, not a frozen mid-stride frame), then turn and walk back.
-    pub fn tick(&mut self) {
+    /// Advance by the time the last loop iteration took; at the edges,
+    /// stand a few ticks shifting weight between two standing poses (the
+    /// idle reads as a real stop, not a frozen mid-stride frame), then
+    /// turn and walk back.
+    pub fn tick(&mut self, elapsed: Duration) {
+        let ms = elapsed.as_millis() as u32;
+        let ms = ms.min(5_000);
         let (w, _) = self.size.dims();
         if self.pause > 0 {
             self.pause -= 1;
@@ -164,17 +181,31 @@ impl WalkingCat {
             self.frame = if self.pause.is_multiple_of(2) { 0 } else { 4 };
             return;
         }
-        self.frame = (self.frame + 1) % 8;
-        self.pos += self.dir.step();
-        if self.dir == Direction::Right && self.pos + w as i32 > self.terminal_width as i32 {
-            // the sprite's right edge left the grid: clamp, look around, face back
-            self.dir = Direction::Left;
-            self.pos = self.terminal_width as i32 - w as i32;
-            self.pause = EDGE_PAUSE;
-        } else if self.dir == Direction::Left && self.pos < 0 {
-            self.dir = Direction::Right;
-            self.pos = 0;
-            self.pause = EDGE_PAUSE;
+        self.frame_acc += ms;
+        while self.frame_acc >= FRAME_MS {
+            self.frame_acc -= FRAME_MS;
+            self.frame = (self.frame + 1) % 8;
+        }
+        self.move_acc += ms;
+        while self.move_acc >= STEP_MS {
+            self.move_acc -= STEP_MS;
+            self.pos += self.dir.step();
+            if self.dir == Direction::Right && self.pos + w as i32 > self.terminal_width as i32 {
+                // the sprite's right edge left the grid: clamp, look around, face back
+                self.dir = Direction::Left;
+                self.pos = self.terminal_width as i32 - w as i32;
+                self.pause = EDGE_PAUSE;
+                break;
+            } else if self.dir == Direction::Left && self.pos < 0 {
+                self.dir = Direction::Right;
+                self.pos = 0;
+                self.pause = EDGE_PAUSE;
+                break;
+            }
+        }
+        // the stall debt above the cap is dropped: the cat never teleports
+        if self.move_acc > MAX_JUMPS_PER_TICK * STEP_MS {
+            self.move_acc = 0;
         }
     }
 }
@@ -186,6 +217,7 @@ mod tests {
     use super::frames;
     use super::{sheet, Direction, SpriteSize, WalkingCat};
     use std::collections::HashSet;
+    use std::time::Duration;
 
     #[test]
     fn every_set_has_8_frames_with_identical_dims() {
@@ -223,7 +255,7 @@ mod tests {
             let (w, _) = walker.size.dims();
             assert!(walker.pos >= 0 && walker.pos + w as i32 <= walker.terminal_width as i32);
             dir_seen.insert(walker.dir);
-            walker.tick();
+            walker.tick(Duration::from_millis(120));
         }
         assert!(dir_seen.contains(&Direction::Right));
         assert!(dir_seen.contains(&Direction::Left));
@@ -237,14 +269,14 @@ mod tests {
             if walker.pause > 0 {
                 break;
             }
-            walker.tick();
+            walker.tick(Duration::from_millis(120));
         }
         assert!(walker.pause > 0, "no pause reached after 200 ticks");
         let pos_at_pause = walker.pos;
         let pauses_left = walker.pause;
         let mut frames_during = Vec::new();
         for _ in 0..pauses_left {
-            walker.tick();
+            walker.tick(Duration::from_millis(120));
             frames_during.push(walker.frame);
         }
         assert_eq!(walker.pos, pos_at_pause, "position moved while pausing");
@@ -253,12 +285,12 @@ mod tests {
             "pause should alternate standing poses, got {frames_during:?}"
         );
         // once the pause drains the walk resumes and keeps going
-        walker.tick();
+        walker.tick(Duration::from_millis(120));
         assert_eq!(walker.pause, 0);
         for _ in 0..50 {
             let (w, _) = walker.size.dims();
             assert!(walker.pos >= 0 && walker.pos + w as i32 <= walker.terminal_width as i32);
-            walker.tick();
+            walker.tick(Duration::from_millis(120));
         }
     }
 }
