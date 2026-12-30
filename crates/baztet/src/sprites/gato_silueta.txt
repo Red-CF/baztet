@@ -621,3 +621,127 @@
    `B@@@@@@@@@B\
     :Bj;`^`.tB\
     ;B;     f\
+@@ 32x12 derecha 10
+                              .
+  ^JJjf                  O'  /O
+ fR^  .                  RB!(BR
+ Bj                     'B@@o@f
+ BQ                    :R@@@o@B;
+ !BR!'tjOOJt^      /33J@@@BQf;'
+  `fB@@@@@@@@@@@BB@@@@@@@B:
+    j@@@@@@@@@@@@@@@@@@@@/
+      3B@@@QRRB@BB@@@@@@Bf
+       ;B@@@RB@RQB@@@B@Bj
+        f3BB@@@BQB@@B@R3
+          3QQ@B3    fJR@B@
+@@ 32x12 derecha 11
+    .'                        .
+  tQ(/J                  O'  /O
+ JR                      RB!(BR
+ Bj                     'B@@o@f
+ RR                    :R@@@o@B;
+ ;BR!'tjOOJt^      /33J@@@BQf;'
+  'fB@@@@@@@@@@@BB@@@@@@@B:
+    j@@@@@@@@@@@@@@@@@@@@/
+      3B@@@QRRB@BB@@@@@@Bf
+       ;B@@@RB@RQB@@@B@Bj
+        f3BB@@@BQB@@B@R3
+          3QQ@B3    fJR@B@
+@@ 32x12 izquierda 10
+ .
+ O\  `O                  fjJJ^
+ RB)!BR                  .  ^Rf
+ f@o@@B`                     jB
+;B@o@@@R:                    QB
+ `;fQB@@@J33\      ^tJOOjt`!RB!
+     :B@@@@@@@BB@@@@@@@@@@@Bf'
+      \@@@@@@@@@@@@@@@@@@@@j
+       3B@@@QRRB@BB@@@@@Bj
+        ;B@@@RB@RQB@@B@Bf
+         f3BB@@@BQB@@B@R3
+          fQQ@B3    fJR@B@
+@@ 32x12 izquierda 11
+ .                        `.
+ O\  `O                  J\)Qt
+ RB)!BR                      RJ
+ f@o@@B`                     jB
+;B@o@@@R:                    RR
+ `;fQB@@@J33\      ^tJOOjt`!RB;
+     :B@@@@@@@BB@@@@@@@@@@@Bf`
+      \@@@@@@@@@@@@@@@@@@@@j
+       3B@@@QRRB@BB@@@@@Bj
+        ;B@@@RB@RQB@@B@Bf
+         f3BB@@@BQB@@B@R3
+          fQQ@B3    fJR@B@
+@@ 24x9 derecha 10
+   '                  `
+ 33.!              Q^'R:
+!Q                :BBoR^
+:R:              /R@@@R3
+ /QOQB@@BJff33OBB@@R:
+   Q@@@@@@@@@@@@@@B'
+    3B@@@QRRB@BB@@@Bf
+     ;B@@@B@R@@B@@@Bj
+      fQQ@R3  fJR@@B3
+@@ 24x9 derecha 11
+  :/!                 `
+ J/                Q^'R:
+/Q                :BBoR^
+:R;              /R@@@R3
+ !QOQB@@BJff33OBB@@R:
+   Q@@@@@@@@@@@@@@B'
+    3B@@@QRRB@BB@@@Bf
+     ;B@@@B@R@@B@@@Bj
+      fQQ@R3  fJR@@B3
+@@ 24x9 izquierda 10
+ '                  `
+:R`^Q              !.33
+^RoBB:                Q!
+3R@@@R\              :R:
+   :R@@BBO33ffJB@@BQOQ\
+    `B@@@@@@@@@@@@@@Q
+    `B@@@QRRB@BB@@@Q
+     3B@@B@R@@B@B@B?
+      fQQ@R3  fJR@B@
+@@ 24x9 izquierda 11
+ '                 !\:
+:R`^Q                \J
+^RoBB:                Q\
+3R@@@R\              ;R:
+   :R@@BBO33ffJB@@BQOQ!
+    `B@@@@@@@@@@@@@@Q
+    `B@@@QRRB@BB@@@Q
+     3B@@B@R@@B@B@B?
+      fQQ@R3  fJR@B@
+@@ 18x7 derecha 10
+
+ t:;          J.j^
+!3           :B@B:
+ j3tJJf;;:/fJBRt^
+   tB@@@RRB@B@j
+    ;B@B@@@@B@R
+     fQ@Bf fJR@3
+@@ 18x7 derecha 11
+
+ f.`          J.j^
+!3           :B@B:
+ j3tJJf;;:/fJBRt^
+   tB@@@RRB@B@j
+    ;B@B@@@@B@R
+     fQ@Bf fJR@3
+@@ 18x7 izquierda 10
+
+^j.J          ;:t
+:B@B:           3!
+ ^tRBJf\:;;fJJt3j
+   tB@@@RRB@B@R
+    ;B@B@@@@B@Rf
+     fQ@Bf fJR@3
+@@ 18x7 izquierda 11
+
+^j.J          '.f
+:B@B:           3!
+ ^tRBJf\:;;fJJt3j
+   tB@@@RRB@B@R
+    ;B@B@@@@B@Rf
+     fQ@Bf fJR@3

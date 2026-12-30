@@ -141,6 +141,24 @@ const MAX_JUMPS_PER_TICK: u32 = 3;
 /// The walk cycle: the first 8 frames of every set. Frames at indices 8+
 /// are the idle poses the cat shifts through while standing at a wall.
 const WALK_FRAMES: usize = 8;
+/// The idle choreography, as frame indices into the set (8+ are idle
+/// poses): stand with the tail up and with the tail down for one beat,
+/// sit quietly, flick the sitting tail, sit again. Full cycle = one wall
+/// stop.
+const IDLE_CYCLE: [usize; 10] = [8, 8, 9, 9, 10, 10, 10, 11, 10, 10];
+/// Max number of idle poses a set carries (stand x2, sit x2)
+const IDLE_POSES: usize = 4;
+
+/// The choreography pose for tick `t` of a wall stop; sets missing high
+/// idle indices clamp onto the highest pose they have instead of panicking.
+fn idle_pose(idle_len: usize, t: usize) -> usize {
+    if idle_len == 0 {
+        return 0;
+    }
+    let pose = IDLE_CYCLE[t % IDLE_CYCLE.len()];
+    pose.clamp(WALK_FRAMES, WALK_FRAMES + IDLE_POSES - 1)
+        .min(WALK_FRAMES + idle_len - 1)
+}
 
 impl WalkingCat {
     /// Pick the largest sprite that fits: the sheet's smallest is the
@@ -181,17 +199,11 @@ impl WalkingCat {
         let (w, _) = self.size.dims();
         if self.pause > 0 {
             self.pause -= 1;
-            // stand through the idle poses: tail up (8) and tail down (9)
-            // alternate while the column holds still — a real stop, with
-            // the tail flicking instead of a frozen mid-stride frame
+            // idle choreography: sit, flick, stand, sway — see IDLE_CYCLE
             let idle_len = frames(self.size, self.dir)
                 .len()
                 .saturating_sub(WALK_FRAMES);
-            self.frame = if idle_len == 0 {
-                0
-            } else {
-                WALK_FRAMES + (self.pause as usize) % idle_len
-            };
+            self.frame = idle_pose(idle_len, EDGE_PAUSE as usize - self.pause as usize);
             return;
         }
         self.frame_acc += ms;
@@ -228,7 +240,7 @@ static EMPTY: Frame = Frame::new();
 #[cfg(test)]
 mod tests {
     use super::frames;
-    use super::{sheet, Direction, SpriteSize, WalkingCat, WALK_FRAMES};
+    use super::{sheet, Direction, SpriteSize, WalkingCat, IDLE_POSES, WALK_FRAMES};
     use std::collections::HashSet;
     use std::time::Duration;
 
@@ -237,8 +249,12 @@ mod tests {
         for size in SpriteSize::ALL {
             for dir in [Direction::Right, Direction::Left] {
                 let cycle = frames(size, dir);
-                assert_eq!(cycle.len(), 10, "{size:?} {dir:?} set length");
-                assert_eq!(cycle.len(), WALK_FRAMES + 2, "8 walk + 2 idle poses");
+                assert_eq!(cycle.len(), 12, "{size:?} {dir:?} set length");
+                assert_eq!(
+                    cycle.len(),
+                    WALK_FRAMES + IDLE_POSES,
+                    "8 walk + 4 idle poses"
+                );
                 let (w, h) = size.dims();
                 for (i, frame) in cycle.iter().enumerate() {
                     assert_eq!(frame.len(), h as usize, "frame {i} height {size:?} {dir:?}");
