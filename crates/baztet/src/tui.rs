@@ -433,12 +433,7 @@ where
             let (w, _) = walker.size.dims();
             let col = walker.pos.clamp(0, tw as i32 - w as i32).max(0) as usize;
             for l in walker.frame_lines() {
-                strip.push(Line::from(Span::styled(
-                    format!("{}{}", " ".repeat(col), l),
-                    // the sprite wears the Bastet gold; one color for all
-                    // cells keeps the density-shading effect intact
-                    Style::new().fg(Color::Rgb(0xE5, 0xC0, 0x6B)),
-                )));
+                strip.push(sprite_line(l, col));
             }
         } else {
             strip.push(Line::from(""));
@@ -460,6 +455,52 @@ where
         f.render_widget(Paragraph::new(strip), chunks[1]);
     })?;
     Ok(())
+}
+
+/// The sprite's per-cell look: the sheet's charset is a density ramp, so
+/// the strip reads it as a slate ramp — dense cores dark, contours light,
+/// the eye a bright dot. Unmapped chars render transparent (spaces).
+fn sprite_style(ch: char) -> Option<Style> {
+    use Color::Rgb;
+    let fg = match ch {
+        '@' => Rgb(0x55, 0x5e, 0x70),
+        'B' => Rgb(0x66, 0x70, 0x83),
+        'R' | 'Q' => Rgb(0x79, 0x83, 0x96),
+        'O' | 'J' => Rgb(0x96, 0xa0, 0xb3),
+        'j' | '3' | 'f' | 't' => Rgb(0xb8, 0xc1, 0xd0),
+        'o' => Rgb(0xf4, 0xf7, 0xfb), // the eye
+        '^' | '\'' | '`' | '(' | ')' | '/' | '\\' | '.' => Rgb(0xe2, 0xe8, 0xf1),
+        _ => return None,
+    };
+    Some(Style::new().fg(fg))
+}
+
+/// One sprite row as colored spans at the walker's live column: runs of
+/// equal style collapse into one span so a 32-wide row stays a handful.
+fn sprite_line(row: &str, col: usize) -> Line<'static> {
+    let mut spans: Vec<Span> = vec![Span::raw(" ".repeat(col))];
+    let mut run = String::new();
+    let mut run_style: Option<Style> = None;
+    for ch in row.chars() {
+        let style = sprite_style(ch);
+        if style != run_style {
+            if !run.is_empty() {
+                match run_style {
+                    Some(style) => spans.push(Span::styled(std::mem::take(&mut run), style)),
+                    None => spans.push(Span::raw(std::mem::take(&mut run))),
+                }
+            }
+            run_style = style;
+        }
+        run.push(ch);
+    }
+    if !run.is_empty() {
+        match run_style {
+            Some(style) => spans.push(Span::styled(run, style)),
+            None => spans.push(Span::raw(run)),
+        }
+    }
+    Line::from(spans)
 }
 
 /// Read and decode the BEP bytes appended since `offset`; returns the
@@ -554,6 +595,18 @@ mod tests {
                 .map(|c| c.symbol())
                 .collect::<String>()
         );
+        // per-cell render: the ramp colors the fill dark and the eye light;
+        // scan the whole sprite block, the bottom row only carries legs
+        let sprite_rows = (20 - 12) * 80..20 * 80;
+        let cells: Vec<_> = line[sprite_rows].to_vec();
+        let dark = cells
+            .iter()
+            .any(|c| c.fg == ratatui::style::Color::Rgb(0x55, 0x5e, 0x70));
+        let light_eye = cells
+            .iter()
+            .any(|c| c.fg == ratatui::style::Color::Rgb(0xf4, 0xf7, 0xfb));
+        assert!(dark, "sprite fill should render in the dark slate");
+        assert!(light_eye, "the eye cell should be the bright dot");
     }
 
     #[test]
