@@ -16,7 +16,9 @@ que pasa en un monorepo real):
 
 1. Lanzar el target bajo el motor (`baztet debug <target> [-- <args>]`:
    build con `-c dbg`, binario localizado vía BEP, TTY al debugger del
-   sistema) — primer paso dado, sin validar contra un workspace real.
+   sistema) — prototipado y retirado sin validar contra un monorepo real
+   (dic. 2026): el subcomando sale del build y el debug volverá como
+   pieza aparte cuando reanude el rumbo.
 2. `lldb-dap` debajo, TUI mínima encima: lista de breakpoints visible
    en pantalla, `continue`/`halt`.
 3. Fuente única de breakpoints: `.bazel/baztet-breakpoints.json`,

@@ -120,7 +120,12 @@ pub struct WalkingCat {
     pub frame: usize,
     pub terminal_width: u16,
     pub terminal_height: u16,
+    /// ticks left standing at an edge before turning
+    pub pause: u8,
 }
+
+/// How long the cat stops to look around at each wall
+const EDGE_PAUSE: u8 = 5;
 
 impl WalkingCat {
     /// Pick the largest sprite that fits: the sheet's smallest is the
@@ -137,6 +142,7 @@ impl WalkingCat {
             frame: 0,
             terminal_width,
             terminal_height,
+            pause: 0,
         })
     }
 
@@ -146,18 +152,26 @@ impl WalkingCat {
             .unwrap_or(&EMPTY)
     }
 
-    /// Advance one frame and one column; at the edges, turn around.
+    /// Advance one frame and one column; at the edges, stand still a few
+    /// ticks (frame 0, the neutral pose), then turn and walk back.
     pub fn tick(&mut self) {
+        let (w, _) = self.size.dims();
+        if self.pause > 0 {
+            self.pause -= 1;
+            self.frame = 0;
+            return;
+        }
         self.frame = (self.frame + 1) % 8;
         self.pos += self.dir.step();
-        let (w, _) = self.size.dims();
         if self.dir == Direction::Right && self.pos + w as i32 > self.terminal_width as i32 {
-            // the sprite's right edge left the grid: clamp and face back
+            // the sprite's right edge left the grid: clamp, look around, face back
             self.dir = Direction::Left;
             self.pos = self.terminal_width as i32 - w as i32;
+            self.pause = EDGE_PAUSE;
         } else if self.dir == Direction::Left && self.pos < 0 {
             self.dir = Direction::Right;
             self.pos = 0;
+            self.pause = EDGE_PAUSE;
         }
     }
 }
@@ -210,5 +224,33 @@ mod tests {
         }
         assert!(dir_seen.contains(&Direction::Right));
         assert!(dir_seen.contains(&Direction::Left));
+    }
+
+    #[test]
+    fn walk_pauses_at_the_edge_before_turning() {
+        let mut walker = WalkingCat::new(30, 20).unwrap();
+        // walk right until the wall
+        for _ in 0..200 {
+            if walker.pause > 0 {
+                break;
+            }
+            walker.tick();
+        }
+        assert!(walker.pause > 0, "no pause reached after 200 ticks");
+        let pos_at_pause = walker.pos;
+        let pauses_left = walker.pause;
+        for _ in 0..pauses_left {
+            walker.tick();
+        }
+        assert_eq!(walker.pos, pos_at_pause, "position moved while pausing");
+        assert_eq!(walker.frame, 0, "pause must hold the neutral pose");
+        // once the pause drains the walk resumes and keeps going
+        walker.tick();
+        assert_eq!(walker.pause, 0);
+        for _ in 0..50 {
+            let (w, _) = walker.size.dims();
+            assert!(walker.pos >= 0 && walker.pos + w as i32 <= walker.terminal_width as i32);
+            walker.tick();
+        }
     }
 }

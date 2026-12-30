@@ -173,10 +173,11 @@ fn restore() {
     let _ = crossterm::terminal::disable_raw_mode();
 }
 
-/// The verdict's color: green pass, red fail, yellow flaky, gray unknown.
+/// The verdict's color: dim pass (the title counts them; rows don't shout),
+/// bold red fail, yellow flaky, gray unknown.
 pub fn verdict_style(status: &str) -> Style {
     match status {
-        "PASSED" | "BUILT" => Style::new().fg(Color::Green),
+        "PASSED" | "BUILT" => Style::new().fg(Color::DarkGray),
         // every real failure verdict: a failed-to-build run must not read
         // as an inert unknown row
         "FAILED"
@@ -185,7 +186,7 @@ pub fn verdict_style(status: &str) -> Style {
         | "FAILED_TO_BUILD"
         | "INCOMPLETE"
         | "REMOTE_FAILURE"
-        | "TOOL_HALTED_BEFORE_TESTING" => Style::new().fg(Color::Red),
+        | "TOOL_HALTED_BEFORE_TESTING" => Style::new().fg(Color::Red).bold(),
         "FLAKY" => Style::new().fg(Color::Yellow),
         // the UNKNOWN(n) fallback and NO_STATUS
         _ => Style::new().fg(Color::Gray),
@@ -323,6 +324,28 @@ where
                 failed_rows.push(row);
             }
         }
+        // the title counts read each run's verdict source, not the merged
+        // rows: a test run counts only test verdicts (target_status rows
+        // for the same labels and dep targets would double the number);
+        // a build-type run has no test summaries, so it counts targets
+        let (fail_count, flaky_count, pass_count) = if out.test_summaries.is_empty() {
+            (
+                out.target_status.values().filter(|ok| !**ok).count(),
+                0,
+                out.target_status.values().filter(|ok| **ok).count(),
+            )
+        } else {
+            out.test_summaries.iter().fold((0, 0, 0), |acc, s| {
+                match s.status.as_str() {
+                    "FLAKY" => (acc.0, acc.1 + 1, acc.2),
+                    "PASSED" => (acc.0, acc.1, acc.2 + 1),
+                    // every real failure verdict; NO_STATUS / UNKNOWN(n)
+                    // ride the gray bucket and stay out of the counts
+                    s2 if verdict_style(s2).fg == Some(Color::Red) => (acc.0 + 1, acc.1, acc.2),
+                    _ => acc,
+                }
+            })
+        };
         rows.extend(failed_rows);
         rows.extend(flaky_rows);
         rows.extend(ok_rows);
@@ -332,10 +355,36 @@ where
                 Style::new().dim(),
             )));
         }
+        // title carries the at-a-glance verdict: live/done plus counts,
+        // so the failure number needs no scroll. Rows spell the detail
+        let mut title_spans: Vec<Span> = vec![Span::styled(
+            format!(
+                " baztet {title} — {} ",
+                if settled { "done" } else { "live" }
+            ),
+            Style::new().bold().fg(Color::Yellow),
+        )];
+        if fail_count > 0 {
+            title_spans.push(Span::styled(
+                format!("· {fail_count} failed "),
+                Style::new().bold().fg(Color::Red),
+            ));
+        }
+        if flaky_count > 0 {
+            title_spans.push(Span::styled(
+                format!("· {flaky_count} flaky "),
+                Style::new().fg(Color::Yellow),
+            ));
+        }
+        if pass_count > 0 {
+            title_spans.push(Span::styled(
+                format!("· {pass_count} passed "),
+                Style::new().dim(),
+            ));
+        }
         let list = Paragraph::new(rows).block(
             Block::bordered()
-                .title(format!(" baztet {title} — live "))
-                .title_style(Style::new().bold().fg(Color::Yellow))
+                .title(ratatui::text::Line::from(title_spans))
                 .border_style(Style::new().fg(Color::DarkGray)),
         );
         f.render_widget(list, chunks[0]);
@@ -510,6 +559,7 @@ mod tests {
 #[cfg(test)]
 mod perf_tests {
     use super::*;
+    use ratatui::backend::TestBackend;
 
     #[test]
     fn parse_status_finds_the_fraction_and_the_building_target() {
@@ -553,11 +603,52 @@ mod perf_tests {
 
     #[test]
     fn verdict_styles_map() {
-        assert_eq!(verdict_style("PASSED").fg, Some(Color::Green));
-        assert_eq!(verdict_style("BUILT").fg, Some(Color::Green));
+        assert_eq!(verdict_style("PASSED").fg, Some(Color::DarkGray));
+        assert_eq!(verdict_style("BUILT").fg, Some(Color::DarkGray));
         assert_eq!(verdict_style("FAILED").fg, Some(Color::Red));
+        assert_eq!(
+            verdict_style("FAILED").add_modifier,
+            ratatui::style::Modifier::BOLD
+        );
         assert_eq!(verdict_style("TIMEOUT").fg, Some(Color::Red));
         assert_eq!(verdict_style("FLAKY").fg, Some(Color::Yellow));
         assert_eq!(verdict_style("NO_STATUS").fg, Some(Color::Gray));
+    }
+
+    #[test]
+    fn failed_runs_show_the_count_in_the_title() {
+        let mut out = BepOutput::default();
+        out.test_summaries
+            .push(baztet_core::baztet_bep::TestSummary {
+                label: "//a:one".into(),
+                status: "FAILED".into(),
+            });
+        out.test_summaries
+            .push(baztet_core::baztet_bep::TestSummary {
+                label: "//a:two".into(),
+                status: "PASSED".into(),
+            });
+
+        let backend = TestBackend::new(80, 20);
+        let mut terminal = Terminal::new(backend).unwrap();
+        draw(
+            &mut terminal,
+            &out,
+            None,
+            &baztet_core::exec::ConsoleCapture::default(),
+            "test",
+            true,
+            Duration::from_secs(9),
+        )
+        .unwrap();
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(text.contains("1 failed"), "title badge missing: {text}");
+        assert!(text.contains("1 passed"), "title badge missing: {text}");
     }
 }

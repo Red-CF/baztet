@@ -213,70 +213,6 @@ impl BazelRunner {
         .await
     }
 
-    /// Build in debug mode (`-c=dbg`) and locate the label's built binary
-    /// in the BEP output; the caller hands it to [`BazelRunner::debug_exec`].
-    /// One executable target at a time, like `exec_run`.
-    pub fn debug_binary(bep: &BepOutput, label: &str) -> Option<String> {
-        let target = label.rsplit(':').next().unwrap_or(label);
-        let mut all = std::collections::BTreeSet::new();
-        for (key, groups) in &bep.target_outputs {
-            if key.label != label {
-                continue;
-            }
-            let defaults = bep.files_for_target_group(key, "default");
-            // exact basename match wins over "first file in the group"
-            if let Some(f) = defaults.iter().find(|f| f.name == target) {
-                return Some(f.relative_path());
-            }
-            if let Some(f) = defaults.iter().next() {
-                return Some(f.relative_path());
-            }
-            for group in groups.keys() {
-                all.extend(bep.files_for_target_group(key, group));
-            }
-        }
-        let pick = all
-            .iter()
-            .find(|f| f.name == target)
-            .or_else(|| all.iter().next());
-        pick.map(|f| f.relative_path())
-    }
-
-    /// Launch the system debugger on the debug-built binary; the TTY
-    /// belongs to the debugger: an interactive `lldb`/`gdb` session, no
-    /// DAP server and no attach step. `binary_rel` resolves against the
-    /// execution root.
-    pub async fn debug_exec(
-        &self,
-        debugger: &str,
-        binary_rel: &str,
-        args: &[String],
-    ) -> Result<ExecResult, ExecError> {
-        let mut cmd = tokio::process::Command::new(debugger);
-        cmd.current_dir(&self.workspace_root);
-        match debugger {
-            "lldb" => {
-                cmd.arg("--").arg(binary_rel).args(args);
-            }
-            // gdb takes the program after a literal `--args`
-            _ => {
-                cmd.arg("--args").arg(binary_rel).args(args);
-            }
-        }
-        cmd.stdin(Stdio::inherit())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .kill_on_drop(true);
-        let started = std::time::Instant::now();
-        let mut child = cmd.spawn()?;
-        let status = child.wait().await?;
-        Ok(ExecResult {
-            code: status.code().unwrap_or(-1),
-            secs: started.elapsed().as_secs_f64(),
-            ..Default::default()
-        })
-    }
-
     /// Spawn one exec command; the caller decides how to wait on it
     /// (plain [`ExecChild::wait`], live BEP polling for the dashboard, ...).
     pub async fn exec_fork(
@@ -443,41 +379,6 @@ fn read_bep_or_none(path: &std::path::Path) -> Result<BepOutput, ExecError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn debug_binary_picks_the_label_executable() {
-        use baztet_bep::{BepFile, NamedSet, TargetKey};
-        let mut bep = BepOutput::default();
-        bep.named_sets.insert(
-            "s1".into(),
-            NamedSet {
-                files: vec![BepFile {
-                    path_prefix: vec![
-                        "bazel-out".into(),
-                        "darwin-fastbuild".into(),
-                        "bin".into(),
-                        "a".into(),
-                    ],
-                    name: "hello".into(),
-                }],
-                file_sets: vec![],
-            },
-        );
-        let key = TargetKey {
-            label: "//a:hello".into(),
-            configuration: "cfg".into(),
-        };
-        bep.target_outputs
-            .entry(key)
-            .or_default()
-            .insert("default".into(), vec!["s1".into()]);
-        assert_eq!(
-            BazelRunner::debug_binary(&bep, "//a:hello").as_deref(),
-            Some("bazel-out/darwin-fastbuild/bin/a/hello")
-        );
-        // an unknown label has no binary
-        assert_eq!(BazelRunner::debug_binary(&bep, "//b:else"), None);
-    }
 
     #[test]
     fn warn_lines_dedupe_and_match_both_streams() {

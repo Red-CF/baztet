@@ -102,22 +102,6 @@ enum Command {
         #[arg(last = true)]
         passthrough: Vec<String>,
     },
-    /// Build one executable target in debug mode and launch the system
-    /// debugger on it (lldb on macOS, gdb elsewhere; --lldb/--gdb force).
-    #[command(
-        after_help = "Anything after `--` becomes the target's args on the debugger command line."
-    )]
-    Debug {
-        label: String,
-        /// force lldb even on non-macOS
-        #[arg(long)]
-        lldb: bool,
-        /// force gdb even on macOS
-        #[arg(long)]
-        gdb: bool,
-        #[arg(last = true)]
-        passthrough: Vec<String>,
-    },
     /// Run `bazel coverage` and point at the merged lcov report.
     Coverage {
         labels: Vec<String>,
@@ -225,12 +209,6 @@ async fn dispatch(cli: &Cli) -> anyhow::Result<ExitCode> {
         Command::Run { label, passthrough } => {
             commands::run_cmd(cli, label.clone(), passthrough.clone()).await
         }
-        Command::Debug {
-            label,
-            lldb,
-            gdb,
-            passthrough,
-        } => commands::debug_cmd(cli, label.clone(), *lldb, *gdb, passthrough.clone()).await,
         Command::Coverage {
             labels,
             passthrough,
