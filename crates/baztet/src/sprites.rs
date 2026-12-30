@@ -131,13 +131,16 @@ pub struct WalkingCat {
 }
 
 /// How long the cat stops to look around at each wall
-const EDGE_PAUSE: u8 = 5;
+const EDGE_PAUSE: u8 = 7;
 /// Pacing: one column per 85 ms (~11.7 cols/s), one sprite frame per 120 ms
 const STEP_MS: u32 = 85;
 const FRAME_MS: u32 = 120;
 /// After a long stall the cat may jump ahead at most 3 columns per tick;
 /// the remaining debt is dropped, not replayed
 const MAX_JUMPS_PER_TICK: u32 = 3;
+/// The walk cycle: the first 8 frames of every set. Frames at indices 8+
+/// are the idle poses the cat shifts through while standing at a wall.
+const WALK_FRAMES: usize = 8;
 
 impl WalkingCat {
     /// Pick the largest sprite that fits: the sheet's smallest is the
@@ -161,8 +164,10 @@ impl WalkingCat {
     }
 
     pub fn frame_lines(&self) -> &'static Frame {
+        // self.frame is the absolute index into the set: 0..WALK_FRAMES
+        // while walking, 8+ (idle poses) while pausing
         frames(self.size, self.dir)
-            .get(self.frame % 8)
+            .get(self.frame)
             .unwrap_or(&EMPTY)
     }
 
@@ -176,15 +181,23 @@ impl WalkingCat {
         let (w, _) = self.size.dims();
         if self.pause > 0 {
             self.pause -= 1;
-            // alternate the neutral pose with the mid-walk frame: the idle
-            // keeps motion in the sprite while the column holds still
-            self.frame = if self.pause.is_multiple_of(2) { 0 } else { 4 };
+            // stand through the idle poses: tail up (8) and tail down (9)
+            // alternate while the column holds still — a real stop, with
+            // the tail flicking instead of a frozen mid-stride frame
+            let idle_len = frames(self.size, self.dir)
+                .len()
+                .saturating_sub(WALK_FRAMES);
+            self.frame = if idle_len == 0 {
+                0
+            } else {
+                WALK_FRAMES + (self.pause as usize) % idle_len
+            };
             return;
         }
         self.frame_acc += ms;
         while self.frame_acc >= FRAME_MS {
             self.frame_acc -= FRAME_MS;
-            self.frame = (self.frame + 1) % 8;
+            self.frame = (self.frame + 1) % WALK_FRAMES;
         }
         self.move_acc += ms;
         while self.move_acc >= STEP_MS {
@@ -215,16 +228,17 @@ static EMPTY: Frame = Frame::new();
 #[cfg(test)]
 mod tests {
     use super::frames;
-    use super::{sheet, Direction, SpriteSize, WalkingCat};
+    use super::{sheet, Direction, SpriteSize, WalkingCat, WALK_FRAMES};
     use std::collections::HashSet;
     use std::time::Duration;
 
     #[test]
-    fn every_set_has_8_frames_with_identical_dims() {
+    fn every_set_has_a_walk_cycle_and_idle_poses() {
         for size in SpriteSize::ALL {
             for dir in [Direction::Right, Direction::Left] {
                 let cycle = frames(size, dir);
-                assert_eq!(cycle.len(), 8, "{size:?} {dir:?} cycle length");
+                assert_eq!(cycle.len(), 10, "{size:?} {dir:?} set length");
+                assert_eq!(cycle.len(), WALK_FRAMES + 2, "8 walk + 2 idle poses");
                 let (w, h) = size.dims();
                 for (i, frame) in cycle.iter().enumerate() {
                     assert_eq!(frame.len(), h as usize, "frame {i} height {size:?} {dir:?}");
@@ -281,8 +295,8 @@ mod tests {
         }
         assert_eq!(walker.pos, pos_at_pause, "position moved while pausing");
         assert!(
-            frames_during.contains(&0) && frames_during.contains(&4),
-            "pause should alternate standing poses, got {frames_during:?}"
+            frames_during.contains(&WALK_FRAMES) && frames_during.contains(&(WALK_FRAMES + 1)),
+            "pause should alternate the idle poses, got {frames_during:?}"
         );
         // once the pause drains the walk resumes and keeps going
         walker.tick(Duration::from_millis(120));
