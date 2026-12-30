@@ -85,8 +85,9 @@ pub fn present_exec(command: &str, result: &ExecResult, show_status: bool) {
         ok(&format!("{command} ok ({:.1}s){counts}", result.secs));
     }
     if result.code != 0 {
+        fail(&format!("{command} failed (exit code {})", result.code));
         // both streams can carry the diagnosis (bazel splits by version);
-        // stderr first, 400 tail lines total
+        // stderr first, filtered below to the diagnosis, not the noise
         let stderr_text = String::from_utf8_lossy(&out.stderr);
         let stdout_text = String::from_utf8_lossy(&out.stdout);
         let combined = if stderr_text.trim().is_empty() {
@@ -94,11 +95,80 @@ pub fn present_exec(command: &str, result: &ExecResult, show_status: bool) {
         } else {
             format!("{stderr_text}\n{stdout_text}")
         };
-        let lines: Vec<&str> = combined.lines().collect();
-        let tail = &lines[lines.len().saturating_sub(400)..];
-        for line in tail {
+        // the diagnosis sits at the end of the combined output (per-target
+        // recap, final errors): keep the TAIL of the filtered list
+        let detail = filter_detail(&combined);
+        let skip = detail.len().saturating_sub(200);
+        for line in &detail[skip..] {
             eprintln!("{line}");
         }
+    }
+    // a flaky run exits 0 yet owns a real retryable recipe
+    rerun_recipe(command, result);
+}
+
+/// Failure dump post-processing: the diagnosis only. Drops bazel's
+/// progress beats (`(HH:MM:SS) INFO:` / `Loading:` / `Analyzing:`,
+/// `[x / y]` status lines) and collapses consecutive repeats. Real
+/// errors (`ERROR:`, test output, compiler output) pass through.
+pub fn filter_detail(text: &str) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if is_progress_line(line) {
+            continue;
+        }
+        if out.last() == Some(&line) {
+            continue;
+        }
+        out.push(line);
+    }
+    out
+}
+
+fn is_progress_line(line: &str) -> bool {
+    if line.starts_with("Elapsed time:") {
+        return true;
+    }
+    if line.starts_with('(') {
+        // status beats: `(HH:MM:SS) INFO: ... [3,101 / 4,278] ...; 2s`
+        if line.contains(") INFO:") {
+            return true;
+        }
+        return crate::tui::parse_status(line).0.is_some();
+    }
+    false
+}
+
+/// One copy-pasteable command per retry: `baztet test` for the failed
+/// test targets, `baztet build` for build verdicts (a dep that failed to
+/// compile under a `test` run re-runs as a build, not as `baztet test`).
+fn rerun_recipe(command: &str, result: &ExecResult) {
+    let Some(bep) = &result.bep else {
+        return;
+    };
+    // test verdicts first: they own the retry the user cares about
+    let mut recipes: Vec<String> = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
+    for s in &bep.test_summaries {
+        if s.status != "PASSED" && !seen.contains(&s.label.as_str()) {
+            seen.push(&s.label);
+            recipes.push(format!("baztet {command} {}", s.label));
+        }
+    }
+    for (label, success) in &bep.target_status {
+        if !*success && !seen.contains(&label.as_str()) {
+            seen.push(label);
+            recipes.push(format!("baztet build {label}"));
+        }
+    }
+    if recipes.is_empty() {
+        return;
+    }
+    for recipe in recipes.iter().take(3) {
+        warn(&format!("re-run: {recipe}"));
+    }
+    if recipes.len() > 3 {
+        warn(&format!("… +{} more failed targets", recipes.len() - 3));
     }
 }
 
@@ -173,6 +243,31 @@ pub fn doctor_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filter_detail_keeps_the_diagnosis_drops_the_noise() {
+        let text = "\
+(18:47:49) INFO: Analyzed 432 targets (0 packages loaded).
+(18:47:50) [3,101 / 4,278] 19 / 432 tests, 2 failed; Building jar; 13s
+(18:47:55) [3,102 / 4,278] 20 / 432 tests, 2 failed; Building jar; 18s
+(18:47:55) ERROR: //pkg/a:one: test failed
+(18:47:55) ERROR: //pkg/a:one: test failed
+//pkg/a:one: actual failure line
+FAILED test pkg.a.Test#someCase";
+        let lines = filter_detail(text);
+        assert!(!lines.iter().any(|l| l.contains("INFO:")));
+        assert!(
+            !lines.iter().any(|l| l.contains("4,278")),
+            "progress line leaked: {lines:?}"
+        );
+        assert!(lines.iter().any(|l| l.contains("ERROR: //pkg/a:one")));
+        let err_idx = lines.iter().position(|l| l.contains("ERROR:")).unwrap();
+        // consecutive duplicates collapse
+        assert!(lines.get(err_idx + 1) != Some(&lines[err_idx]));
+        assert!(lines.iter().any(|l| l.contains("actual failure line")));
+        // non-timestamped lines are never dropped
+        assert_eq!(filter_detail("plain line\nERROR: real").len(), 2);
+    }
 
     #[test]
     fn status_buckets_and_predicate() {

@@ -128,7 +128,6 @@ pub async fn test_cmd(
     } else {
         ctx.runner.exec_test(ctx.pv(), &test_spec).await?
     };
-    ui::present_exec("test", &result, false);
 
     let bep = result
         .bep
@@ -158,6 +157,9 @@ pub async fn test_cmd(
             }).collect::<Vec<_>>(),
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
+        // --json keeps stdout machine-clean but stderr still carries the
+        // failure diagnosis (exit code, filtered dump, re-run recipes)
+        ui::present_exec("test", &result, false);
     } else {
         let (mut pass, mut failed_cnt, mut other) = (0usize, 0usize, 0usize);
         for (label, status) in &per_target {
@@ -216,6 +218,8 @@ pub async fn test_cmd(
                 per_target.len()
             );
         }
+        // the summary answers first; the raw diagnosis follows it
+        ui::present_exec("test", &result, false);
     }
     Ok(exit_for(
         "test",
